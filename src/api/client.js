@@ -17,17 +17,15 @@ async function getJson(path) {
   return p;
 }
 
-const isTestFaculty = (f) => /^FACULTY\d+$/i.test(String(f.name || '').trim());
+const FACULTY_ORIGIN = 'https://24x7.medicalglobalacademy.com';
+const asList = (d) => (Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : []);
 const norm = (x) => String(x || '').trim().toLowerCase();
+const isTestFaculty = (f) => /^FACULTY\d+$/i.test(String(f.name || '').trim());
 
+// ---------- Courses (unchanged) ----------
 export const isMedicineCourse = (c) =>
   MEDICINE.EXTRA_COURSE_SLUGS.includes(c.slug) ||
   MEDICINE.categories.some((n) => norm(n) === norm(c.category?.name));
-
-export const isMedicineFaculty = (f) => {
-  const wanted = MEDICINE.departments.map(norm);
-  return String(f.department || '').split(',').some((d) => wanted.includes(norm(d)));
-};
 
 // Course detail has no category object, only `department` (a JSON string like '["Medicine"]') and category_id.
 const isMedicineDetail = (c) => {
@@ -44,10 +42,25 @@ export const getCourse = (slug) =>
     return c;
   });
 
-// Test records and non-Medicine doctors are hidden. Phone and email are dropped: never shown on the site.
+// ---------- Faculty (endpoint: website-faculty-list) ----------
+// The website faculty API has no id, and image_url can be null.
+const toFaculty = (f, i) => {
+  const photo = f.image_url ? new URL(f.image_url, FACULTY_ORIGIN).href : null;
+  return {
+    id: `${i}-${f.name}`,
+    name: (f.name || '').trim(),
+    qualification: f.qualification || '',
+    department: (f.department || '').replace(/\s*\|\s*/g, ', ').trim(),
+    photo,
+    image: photo,
+    image_url: photo,
+  };
+};
+
+// Test records are hidden. Phone and email are never mapped, so they are never shown.
 export const getFaculty = () =>
-  getJson('/faculty-list').then((list) =>
-    list
-      .filter((f) => f.name && !isTestFaculty(f) && isMedicineFaculty(f))
-      .map(({ email, phone, ...safe }) => safe),
+  getJson('/website-faculty-list').then((d) =>
+    asList(d)
+      .map(toFaculty)
+      .filter((f) => f.name && !isTestFaculty(f)),
   );

@@ -1,7 +1,18 @@
 import { useState } from 'react';
 import useAsync from '../hooks/useAsync';
 import { getCourses } from '../api/client';
-import { SITE } from '../config/site';
+
+// Backend ka URL. Live website ke liye yahan apne server ka HTTPS URL likhein.
+const API_URL = 'http://localhost:5000';
+
+async function saveLead(data) {
+  const res = await fetch(`${API_URL}/api/leads`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+}
 
 const COUNTRIES = [
   ['India', '+91'], ['United Arab Emirates', '+971'], ['Saudi Arabia', '+966'], ['Qatar', '+974'],
@@ -18,9 +29,12 @@ const QUALIFICATIONS = ['MBBS', 'MD', 'MS', 'DNB', 'BDS / MDS', 'BAMS / BHMS / B
  */
 export default function EnquiryForm({ course, onSubmit, className = '' }) {
   const courses = useAsync(getCourses, []);
-  const [f, setF] = useState({
+  const empty = {
     name: '', email: '', code: '+91', phone: '', country: 'India', course: course || '', qual: '',
-  });
+  };
+  const [f, setF] = useState(empty);
+
+  const [status, setStatus] = useState(''); // '' | 'saving' | 'saved' | 'error'
 
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
 
@@ -30,18 +44,18 @@ export default function EnquiryForm({ course, onSubmit, className = '' }) {
     setF((p) => ({ ...p, country: name, code: dial || p.code }));
   };
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     onSubmit?.(f);
-    const text =
-      `Hi, I want to apply for a program at Medical Global Academy.\n\n` +
-      `Name: ${f.name}\nEmail: ${f.email}\nMobile: ${f.code} ${f.phone}\n` +
-      `Country: ${f.country}\nProgram: ${f.course}\nQualification: ${f.qual}`;
-    window.open(
-      `https://api.whatsapp.com/send?phone=${SITE.phoneRaw}&text=${encodeURIComponent(text)}`,
-      '_blank',
-      'noopener'
-    );
+    setStatus('saving');
+    try {
+      await saveLead({ ...f, source: window.location.pathname });
+      setF(empty);
+      setStatus('saved');
+    } catch (err) {
+      console.error('Lead save failed:', err);
+      setStatus('error');
+    }
   };
 
   const options = courses.data || [];
@@ -51,7 +65,7 @@ export default function EnquiryForm({ course, onSubmit, className = '' }) {
       <div className="enq__head">
         <span className="enq__badge">Priority 2026 batch application</span>
         <h3>Apply for a Program</h3>
-        <p>Get the full curriculum and next batch details on WhatsApp</p>
+        <p>Get the full curriculum and next batch details</p>
       </div>
 
       <div className="enq__body">
@@ -118,7 +132,11 @@ export default function EnquiryForm({ course, onSubmit, className = '' }) {
           </select>
         </label>
 
-        <button className="enq__submit" type="submit">Submit form &rarr;</button>
+        <button className="enq__submit" type="submit" disabled={status === 'saving'}>
+          {status === 'saving' ? 'Submitting...' : <>Submit form &rarr;</>}
+        </button>
+        {status === 'saved' && <p className="enq__note" role="status">Thank you! Your application has been received.</p>}
+        {status === 'error' && <p className="enq__note" role="alert">We could not save your form. Please try again.</p>}
         <p className="enq__note">Programs are skill-development courses, not government degrees.</p>
       </div>
     </form>
